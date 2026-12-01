@@ -325,13 +325,14 @@ class PostController extends Controller
     private function applyFilters(Builder $query, Request $request): void
     {
         if ($request->filled('search')) {
-            $search = $request->string('search')->trim()->toString();
+            $search = mb_strtolower($request->string('search')->trim()->toString());
             if ($search !== '') {
-                $query->where(function (Builder $subQuery) use ($search): void {
-                    $subQuery->where('title', 'like', "%{$search}%")
-                        ->orWhere('description', 'like', "%{$search}%")
-                        ->orWhere('location', 'like', "%{$search}%")
-                        ->orWhere('category', 'like', "%{$search}%");
+                $pattern = "%{$search}%";
+                $query->where(function (Builder $subQuery) use ($pattern): void {
+                    $subQuery->whereRaw('LOWER(title) LIKE ?', [$pattern])
+                        ->orWhereRaw('LOWER(description) LIKE ?', [$pattern])
+                        ->orWhereRaw('LOWER(location) LIKE ?', [$pattern])
+                        ->orWhereRaw('LOWER(category) LIKE ?', [$pattern]);
                 });
             }
         }
@@ -351,9 +352,9 @@ class PostController extends Controller
         }
 
         if ($request->filled('location')) {
-            $location = $request->string('location')->trim()->toString();
-            if ($location !== '' && strtolower($location) !== 'semua') {
-                $query->where('location', 'like', "%{$location}%");
+            $location = mb_strtolower($request->string('location')->trim()->toString());
+            if ($location !== '' && $location !== 'semua') {
+                $query->whereRaw('LOWER(location) LIKE ?', ["%{$location}%"]);
             }
         }
 
@@ -374,16 +375,52 @@ class PostController extends Controller
     }
 
     /**
+     * Resolve the configured upload disk (`public` locally, or `s3` on cloud/Supabase Storage).
+     */
+    private function uploadDisk(): string
+    {
+        $configured = (string) config('filesystems.default', 'public');
+
+        return $configured === 'local' ? 'public' : $configured;
+    }
+
+    /**
+     * Delete a stored file URL from the active public/s3 disk if it belongs to our storage.
+     */
+    private function deleteStoredFileUrl(?string $imageUrl): void
+    {
+        if ($imageUrl === null || $imageUrl === '') {
+            return;
+        }
+
+        if (str_starts_with($imageUrl, '/storage/')) {
+            $relativePath = substr($imageUrl, strlen('/storage/'));
+            Storage::disk('public')->delete($relativePath);
+
+            return;
+        }
+
+        $disk = $this->uploadDisk();
+        $baseUrl = rtrim((string) config("filesystems.disks.{$disk}.url", ''), '/');
+
+        if ($baseUrl !== '' && str_starts_with($imageUrl, $baseUrl.'/')) {
+            $relativePath = substr($imageUrl, strlen($baseUrl) + 1);
+            Storage::disk($disk)->delete($relativePath);
+        }
+    }
+
+    /**
      * Store uploaded images (`images[]` or single `image`) for a post.
      */
     private function storeUploadedImages(Request $request, Post $post, int $startOrder = 0): void
     {
         $files = $this->extractUploadedFiles($request);
+        $disk = $this->uploadDisk();
 
         foreach (array_values($files) as $index => $file) {
-            $storedPath = $file->store('posts', 'public');
+            $storedPath = $file->store('posts', $disk);
             $post->images()->create([
-                'image_url' => Storage::url($storedPath),
+                'image_url' => Storage::disk($disk)->url($storedPath),
                 'sort_order' => $startOrder + $index,
             ]);
         }
@@ -423,10 +460,7 @@ class PostController extends Controller
                     $existingImage->update(['sort_order' => $nextOrder]);
                     $nextOrder++;
                 } else {
-                    if (str_starts_with($existingImage->image_url, '/storage/')) {
-                        $relativePath = substr($existingImage->image_url, strlen('/storage/'));
-                        Storage::disk('public')->delete($relativePath);
-                    }
+                    $this->deleteStoredFileUrl($existingImage->image_url);
                     $existingImage->delete();
                 }
             }
@@ -482,17 +516,14 @@ class PostController extends Controller
     }
 
     /**
-     * Delete physical image files associated with a post from public disk.
+     * Delete physical image files associated with a post from public/s3 disk.
      */
     private function deletePostImagesFromStorage(Post $post): void
     {
         $post->loadMissing('images');
 
         foreach ($post->images as $image) {
-            if (str_starts_with($image->image_url, '/storage/')) {
-                $relativePath = substr($image->image_url, strlen('/storage/'));
-                Storage::disk('public')->delete($relativePath);
-            }
+            $this->deleteStoredFileUrl($image->image_url);
         }
     }
 

@@ -72,11 +72,12 @@ class AdminController extends Controller
             ->latest('id');
 
         if ($request->filled('search')) {
-            $search = $request->string('search')->trim()->toString();
-            $query->where(function ($sub) use ($search): void {
-                $sub->where('title', 'like', "%{$search}%")
-                    ->orWhere('location', 'like', "%{$search}%")
-                    ->orWhere('category', 'like', "%{$search}%");
+            $search = mb_strtolower($request->string('search')->trim()->toString());
+            $pattern = "%{$search}%";
+            $query->where(function ($sub) use ($pattern): void {
+                $sub->whereRaw('LOWER(title) LIKE ?', [$pattern])
+                    ->orWhereRaw('LOWER(location) LIKE ?', [$pattern])
+                    ->orWhereRaw('LOWER(category) LIKE ?', [$pattern]);
             });
         }
 
@@ -110,10 +111,11 @@ class AdminController extends Controller
             ->latest('id');
 
         if ($request->filled('search')) {
-            $search = $request->string('search')->trim()->toString();
-            $query->where(function ($sub) use ($search): void {
-                $sub->where('name', 'like', "%{$search}%")
-                    ->orWhere('email', 'like', "%{$search}%");
+            $search = mb_strtolower($request->string('search')->trim()->toString());
+            $pattern = "%{$search}%";
+            $query->where(function ($sub) use ($pattern): void {
+                $sub->whereRaw('LOWER(name) LIKE ?', [$pattern])
+                    ->orWhereRaw('LOWER(email) LIKE ?', [$pattern]);
             });
         }
 

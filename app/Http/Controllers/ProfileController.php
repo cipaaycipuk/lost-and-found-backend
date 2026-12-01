@@ -94,13 +94,23 @@ class ProfileController extends Controller
         }
 
         if ($request->hasFile('avatar')) {
-            if ($user->avatar_url && str_starts_with($user->avatar_url, '/storage/')) {
-                $oldPath = substr($user->avatar_url, strlen('/storage/'));
-                Storage::disk('public')->delete($oldPath);
+            $configuredDisk = (string) config('filesystems.default', 'public');
+            $disk = $configuredDisk === 'local' ? 'public' : $configuredDisk;
+
+            if ($user->avatar_url) {
+                if (str_starts_with($user->avatar_url, '/storage/')) {
+                    $oldPath = substr($user->avatar_url, strlen('/storage/'));
+                    Storage::disk('public')->delete($oldPath);
+                } else {
+                    $baseUrl = rtrim((string) config("filesystems.disks.{$disk}.url", ''), '/');
+                    if ($baseUrl !== '' && str_starts_with($user->avatar_url, $baseUrl.'/')) {
+                        Storage::disk($disk)->delete(substr($user->avatar_url, strlen($baseUrl) + 1));
+                    }
+                }
             }
 
-            $storedPath = $request->file('avatar')->store('avatars', 'public');
-            $user->avatar_url = Storage::url($storedPath);
+            $storedPath = $request->file('avatar')->store('avatars', $disk);
+            $user->avatar_url = Storage::disk($disk)->url($storedPath);
         }
 
         $user->save();

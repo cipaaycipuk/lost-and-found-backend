@@ -72,7 +72,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::get('/posts', [AdminController::class, 'posts']);
         Route::post('/posts/{id}/restore', [PostController::class, 'restore'])->whereNumber('id');
         Route::delete('/posts/{post}', [PostController::class, 'destroy'])->whereNumber('post');
-        Route::get('/users', [AdminController::class, 'users']);
+        Route::get('/users', [AdminController::class, 'users']);    
         Route::patch('/users/{user}/role', [AdminController::class, 'updateUserRole'])->whereNumber('user');
         Route::get('/claims', [AdminController::class, 'claims']);
         Route::patch('/claims/{claim}/respond', [ClaimController::class, 'respond'])->whereNumber('claim');
