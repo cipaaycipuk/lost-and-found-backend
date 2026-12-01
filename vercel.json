@@ -7,22 +7,22 @@
       "runtime": "vercel-php@0.8.0"
     }
   },
-  "routes": [
+  "rewrites": [
     {
-      "src": "/build/(.*)",
-      "dest": "/public/build/$1"
+      "source": "/build/(.*)",
+      "destination": "/build/$1"
     },
     {
-      "src": "/storage/(.*)",
-      "dest": "/public/storage/$1"
+      "source": "/storage/(.*)",
+      "destination": "/storage/$1"
     },
     {
-      "src": "/(favicon\\.ico|robots\\.txt)",
-      "dest": "/public/$1"
+      "source": "/api/(.*)",
+      "destination": "/api/index.php"
     },
     {
-      "src": "/(.*)",
-      "dest": "/api/index.php"
+      "source": "/(.*)",
+      "destination": "/api/index.php"
     }
   ],
   "env": {
